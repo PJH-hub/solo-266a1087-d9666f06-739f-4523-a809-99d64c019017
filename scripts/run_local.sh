@@ -8,6 +8,18 @@ export FAKE_K8S_SEED='[
   {"namespace": "db-maint", "name": "cleanup-job", "suspend": false},
   {"namespace": "db-maint", "name": "report-job", "suspend": true}
 ]'
+export FAKE_K8S_SEED_JOBS='[
+  {"namespace": "db-maint", "name": "nightly-backup-29182800",
+   "uid": "failed-run-29182800", "cronjob": "backup-job", "failed": true,
+   "reason": "BackoffLimitExceeded",
+   "message": "Job has reached the specified backoff limit"}
+]'
+export FAKE_K8S_SEED_PODS='[
+  {"namespace": "db-maint", "name": "nightly-backup-29182800-pod1",
+   "job": "nightly-backup-29182800", "job_uid": "failed-run-29182800",
+   "phase": "Failed", "container": "backup",
+   "exit_code": 137, "reason": "OOMKilled"}
+]'
 
 python3 -m uvicorn fake_k8s.app:app --host 127.0.0.1 --port 8001 &
 FAKE_PID=$!

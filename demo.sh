@@ -69,5 +69,46 @@ echo "==> 9. 最终集群状态：backup/cleanup 恢复运行，report 保持受
 req GET "$FAKE/__admin__/objects" | pp
 req GET "$API/cronjobs" | pp
 
+echo "==> 10. 失败 Job 归档清理：凭 namespace + Job 名 + UID 提交"
+FAILED_JOB=nightly-backup-29182800
+FAILED_UID=failed-run-29182800
+req GET "$FAKE/__admin__/state/$NS/job/$FAILED_JOB" | pp
+req POST "$API/archives" "{
+  \"namespace\": \"$NS\", \"job_name\": \"$FAILED_JOB\", \"uid\": \"$FAILED_UID\"
+}" | pp
+
+echo "==> 11. 按 UID 查询归档报告（Job 已删除，报告仍可查）"
+req GET "$API/archives/$FAILED_UID" | pp
+
+echo "==> 12. 注入“删除已生效但响应超时”：先删除，再挂起 10 秒"
+req POST "$FAKE/__admin__/faults" "{
+  \"method\": \"DELETE\",
+  \"path\": \"/apis/batch/v1/namespaces/$NS/jobs/cleanup-failed-29182800\",
+  \"action\": \"delay\", \"delay\": 10, \"times\": 1
+}" | pp
+req POST "$FAKE/__admin__/seed" "{
+  \"jobs\": [{\"namespace\": \"$NS\", \"name\": \"cleanup-failed-29182800\",
+             \"uid\": \"failed-cleanup-run-29182800\", \"cronjob\": \"cleanup-job\",
+             \"failed\": true}],
+  \"pods\": [{\"namespace\": \"$NS\", \"name\": \"cleanup-failed-29182800-pod1\",
+             \"job\": \"cleanup-failed-29182800\",
+             \"job_uid\": \"failed-cleanup-run-29182800\",
+             \"phase\": \"Failed\", \"container\": \"cleanup\",
+             \"exit_code\": 1, \"reason\": \"Error\"}]
+}" | pp
+
+echo "==> 13. 归档：删除响应超时，返回 DELETE_PENDING，但报告已可查"
+req POST "$API/archives" "{
+  \"namespace\": \"$NS\", \"job_name\": \"cleanup-failed-29182800\",
+  \"uid\": \"failed-cleanup-run-29182800\"
+}" | pp
+req GET "$API/archives/failed-cleanup-run-29182800" | pp
+
+echo "==> 14. 同一 UID 重提：沿用已有报告，确认原 UID 消失后返回 COMPLETED"
+req POST "$API/archives" "{
+  \"namespace\": \"$NS\", \"job_name\": \"cleanup-failed-29182800\",
+  \"uid\": \"failed-cleanup-run-29182800\"
+}" | pp
+
 echo
 echo "演示完成。可用 'docker compose logs maintenance-api' 查看服务日志。"

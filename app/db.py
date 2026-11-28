@@ -39,6 +39,21 @@ CREATE TABLE IF NOT EXISTS cronjobs (
     last_suspend     INTEGER,
     PRIMARY KEY (namespace, name)
 );
+
+-- 失败 Job 的归档清理记录。以 UID 为主键：同名的新 Job 永远不会复用旧记录。
+CREATE TABLE IF NOT EXISTS archive_cleanups (
+    uid                 TEXT PRIMARY KEY,
+    namespace           TEXT NOT NULL,
+    job_name            TEXT NOT NULL,
+    state               TEXT NOT NULL,        -- REPORT_SAVED / DELETE_PENDING / COMPLETED
+    message             TEXT NOT NULL DEFAULT '',
+    retryable           INTEGER NOT NULL DEFAULT 0,
+    report_json         TEXT,                 -- 完整报告；为空表示尚未采集完整
+    created_at          REAL NOT NULL,
+    updated_at          REAL NOT NULL,
+    delete_attempted_at REAL,
+    completed_at        REAL
+);
 """
 
 

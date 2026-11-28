@@ -54,11 +54,30 @@ class FakeServer:
         self.reset()
         self.admin("POST", "/__admin__/seed", {"cronjobs": jobs})
 
+    def seed_all(self, *, cronjobs=None, jobs=None, pods=None) -> None:
+        """重置替身并一次性播种 CronJob / Job / Pod。"""
+        self.reset()
+        self.admin("POST", "/__admin__/seed", {
+            "cronjobs": cronjobs or [],
+            "jobs": jobs or [],
+            "pods": pods or [],
+        })
+
     def add_fault(self, rule: dict) -> dict:
         return self.admin("POST", "/__admin__/faults", rule).json()
 
     def state(self, namespace: str, name: str) -> dict:
         return self.admin("GET", f"/__admin__/state/{namespace}/{name}").json()
+
+    def job_state(self, namespace: str, name: str) -> dict | None:
+        r = self.admin("GET", f"/__admin__/state/{namespace}/job/{name}")
+        return None if r.status_code == 404 else r.json()
+
+    def jobs(self) -> list[dict]:
+        return self.admin("GET", "/__admin__/jobs").json()
+
+    def pods(self) -> list[dict]:
+        return self.admin("GET", "/__admin__/pods").json()
 
     def requests(self) -> list[dict]:
         return self.admin("GET", "/__admin__/requests").json()
@@ -104,6 +123,26 @@ def service_factory(tmp_path: Path, fake_server: FakeServer):
         return MaintenanceService(db, k8s)
 
     return factory
+
+
+@pytest.fixture
+def archive_factory(tmp_path: Path, fake_server: FakeServer):
+    """归档服务工厂：每次调用复用同一 DB 文件（可模拟进程重启）。"""
+    from app.archive import ArchiveService
+
+    db_file = tmp_path / "maintenance.db"
+
+    def factory(timeout: float = 0.6) -> ArchiveService:
+        db = Database(str(db_file))
+        k8s = K8sClient(base_url=fake_server.base_url, timeout=timeout)
+        return ArchiveService(db, k8s)
+
+    return factory
+
+
+@pytest.fixture
+def archive(archive_factory) -> "ArchiveService":
+    return archive_factory()
 
 
 @pytest.fixture

@@ -11,6 +11,22 @@ services:
           {"namespace": "db-maint", "name": "cleanup-job", "suspend": false},
           {"namespace": "db-maint", "name": "report-job", "suspend": true}
         ]
+      # 一个由 CronJob 控制、已进入 Failed 终态的 Job，及其直属 Pod 的退出状态
+      FAKE_K8S_SEED_JOBS: >-
+        [
+          {"namespace": "db-maint", "name": "nightly-backup-29182800",
+           "uid": "failed-run-29182800", "cronjob": "backup-job", "failed": true,
+           "reason": "BackoffLimitExceeded",
+           "message": "Job has reached the specified backoff limit"}
+        ]
+      FAKE_K8S_SEED_PODS: >-
+        [
+          {"namespace": "db-maint", "name": "nightly-backup-29182800-pod1",
+           "job": "nightly-backup-29182800", "job_uid": "failed-run-29182800",
+           "phase": "Failed", "container": "backup",
+           "exit_code": 137, "reason": "OOMKilled",
+           "message": "container terminated: out of memory"}
+        ]
     ports:
       - "8001:8001"
     healthcheck:
